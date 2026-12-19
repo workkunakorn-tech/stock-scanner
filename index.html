@@ -1,327 +1,819 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ระบบสแกนสต็อกสินค้า V17.1 (Pure Clean Version)</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/html5-qrcode"></script>
-    
-    <style>
-        * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
-        body { background-color: #f6f8fa; margin: 0; padding: 20px 10px; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; }
-        .container { background: #ffffff; width: 100%; max-width: 450px; border-radius: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); padding: 24px; position: relative; }
-        .header { text-align: center; font-size: 22px; font-weight: 600; color: #1e293b; margin-bottom: 15px; }
-        .section-title { font-size: 14px; color: #64748b; font-weight: 500; margin-bottom: 8px; }
-        
-        /* 👤 กล่องกรอกชื่อแบบมินิมอล ไม่รบกวนหน้าตาแอปเดิม */
-        .user-input-box { display: flex; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 14px; border-radius: 14px; margin-bottom: 20px; }
-        .user-input-box span { font-size: 13px; color: #64748b; white-space: nowrap; font-weight: 500; }
-        .user-input-box input { width: 100%; border: none; background: transparent; font-size: 14px; font-weight: 500; color: #0f172a; outline: none; }
-        
-        /* เลือกคลังสินค้า */
-        .channel-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
-        .btn-channel { background: #f1f5f9; border: 2px solid transparent; padding: 12px 5px; border-radius: 12px; font-size: 14px; font-weight: 600; color: #475569; cursor: pointer; text-align: center; transition: all 0.2s; }
-        .btn-channel.active { background: #eff6ff; border-color: #2563eb; color: #2563eb; }
-        
-        /* ปุ่มเปิดกล้อง */
-        .btn-scan-toggle { display: flex; justify-content: center; align-items: center; gap: 8px; background: #2563eb; color: white; border: none; width: 100%; padding: 14px; border-radius: 14px; font-size: 16px; font-weight: 500; cursor: pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2); margin-bottom: 20px; }
-        
-        .scanner-wrapper { position: relative; width: 100%; border-radius: 16px; overflow: hidden; margin-bottom: 15px; background: #000; }
-        #reader { width: 100%; border: none !important; }
-        .laser-line { display: none; position: absolute; top: 50%; left: 5%; width: 90%; height: 2px; background-color: #ef4444; box-shadow: 0 0 8px #ef4444; z-index: 10; pointer-events: none; transform: translateY(-50%); animation: blinkLaser 1s infinite; }
-        @keyframes blinkLaser { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f8">
+  <title>สแกนสินค้า</title>
 
-        .alert-box { display: none; background: #fef2f2; border: 1px solid #fee2e2; color: #dc2626; padding: 12px; border-radius: 12px; font-size: 13px; text-align: center; margin-bottom: 20px; }
-        
-        /* ตารางประวัติสไตล์ V17 เดิมเป๊ะ */
-        .history-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        .history-table th { color: #94a3b8; font-weight: 400; padding: 8px 4px; text-align: left; border-bottom: 1px solid #f1f5f9; }
-        .history-table td { padding: 12px 4px; color: #334155; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
-        .status-loading { text-align: center; color: #94a3b8; padding: 20px 0; font-size: 13px; }
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
-        #flashOverlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: rgba(34, 197, 94, 0.7); z-index: 99999; pointer-events: none; opacity: 0; display: none; }
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f8;
+      --surface: #fff;
+      --text: #17191c;
+      --muted: #737a83;
+      --line: #e8eaed;
+      --accent: #175fe6;
+      --accent-dark: #104fc7;
+      --danger: #b42318;
+      --success: #147d45;
+      --radius: 18px;
+    }
 
-        /* ป็อปอัปกรอกจำนวน */
-        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); display: none; justify-content: center; align-items: center; z-index: 9998; padding: 20px; }
-        .modal-content { background: white; width: 100%; max-width: 380px; border-radius: 24px; padding: 24px; text-align: center; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
-        .modal-barcode { background: #f1f5f9; padding: 10px 12px; border-radius: 10px; font-size: 16px; font-weight: 600; color: #1e293b; margin: 10px 0 20px 0; }
-        .qty-container { display: flex; justify-content: center; align-items: center; gap: 15px; margin-bottom: 24px; }
-        .btn-qty { background: #f1f5f9; border: none; width: 50px; height: 50px; border-radius: 12px; font-size: 26px; font-weight: 600; cursor: pointer; }
-        .qty-display { font-size: 26px; font-weight: 600; width: 110px; text-align: center; border: 2px solid #cbd5e1; border-radius: 12px; padding: 8px 5px; outline: none; }
-        .btn-submit { background: #22c55e; color: white; border: none; width: 100%; padding: 14px; border-radius: 14px; font-size: 16px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(34, 197, 94, 0.2); margin-bottom: 10px; }
-        .btn-cancel { background: #f1f5f9; color: #64748b; border: none; width: 100%; padding: 14px; border-radius: 14px; font-size: 16px; font-weight: 600; cursor: pointer; }
-    </style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+
+    .app {
+      width: min(100% - 28px, 560px);
+      margin: 0 auto;
+      padding: max(20px, env(safe-area-inset-top)) 0 36px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 4px 0 20px;
+    }
+
+    .brand {
+      font-size: 22px;
+      font-weight: 750;
+      letter-spacing: -.5px;
+    }
+
+    .user-chip {
+      max-width: 55%;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .card {
+      margin-bottom: 14px;
+      padding: 20px;
+      border: 1px solid rgba(20, 25, 30, .04);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: 0 6px 24px rgba(20, 25, 30, .035);
+    }
+
+    .card-title {
+      margin: 0 0 5px;
+      font-size: 17px;
+      font-weight: 720;
+      letter-spacing: -.2px;
+    }
+
+    .hint {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    label {
+      display: block;
+      margin: 12px 0 7px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    input {
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 14px;
+      border: 1px solid #d8dce1;
+      border-radius: 12px;
+      outline: none;
+      background: #fff;
+      color: var(--text);
+      font-size: 16px;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(23, 95, 230, .12);
+    }
+
+    .button {
+      min-height: 48px;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 12px;
+      font-weight: 700;
+    }
+
+    .button-primary {
+      background: var(--accent);
+      color: white;
+    }
+
+    .button-primary:active { background: var(--accent-dark); }
+
+    .button-secondary {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+    }
+
+    .button-danger {
+      min-height: 36px;
+      padding: 7px 11px;
+      border: 1px solid #f2d4d1;
+      background: #fff8f7;
+      color: var(--danger);
+      font-size: 13px;
+    }
+
+    .full { width: 100%; }
+
+    .camera-frame {
+      position: relative;
+      overflow: hidden;
+      min-height: 180px;
+      border-radius: 14px;
+      background: #111;
+    }
+
+    #reader { width: 100%; }
+    #reader video { border-radius: 14px; object-fit: cover; }
+    #reader__dashboard_section,
+    #reader__dashboard_section_csr { display: none !important; }
+
+    .scan-actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 9px;
+      margin-top: 12px;
+    }
+
+    .scan-actions .button { min-width: 110px; }
+
+    .manual-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .manual-row input { min-width: 0; }
+    .manual-row .button { min-width: 88px; }
+
+    .status {
+      min-height: 20px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .status.error { color: var(--danger); }
+    .status.success { color: var(--success); }
+
+    .history-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .history-list:empty::after {
+      content: "ยังไม่มีรายการสแกน";
+      display: block;
+      padding: 12px 0 2px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .history-name {
+      font-size: 14px;
+      font-weight: 680;
+      overflow-wrap: anywhere;
+    }
+
+    .history-meta {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .hidden { display: none !important; }
+
+    .overlay {
+      position: fixed;
+      z-index: 10;
+      inset: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(17, 23, 31, .42);
+    }
+
+    .sheet {
+      width: min(100%, 560px);
+      padding: 22px;
+      border-radius: 22px;
+      background: var(--surface);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .18);
+      animation: rise .18s ease-out;
+    }
+
+    @keyframes rise {
+      from { transform: translateY(14px); opacity: .7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .product-name {
+      margin: 4px 0 0;
+      font-size: 19px;
+      font-weight: 750;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .product-meta {
+      margin: 6px 0 12px;
+      color: var(--muted);
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+      margin-top: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      z-index: 20;
+      left: 50%;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      width: max-content;
+      max-width: calc(100% - 32px);
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: #20242a;
+      color: #fff;
+      font-size: 14px;
+      text-align: center;
+      transform: translate(-50%, 20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: .2s ease;
+    }
+
+    .toast.show {
+      transform: translate(-50%, 0);
+      opacity: 1;
+    }
+
+    .login-card { margin-top: 12vh; }
+
+    @media (min-width: 560px) {
+      .overlay { align-items: center; }
+    }
+  </style>
 </head>
+
 <body>
+  <main class="app">
+    <section id="loginView" class="card login-card">
+      <div class="brand">สแกนสินค้า</div>
+      <p class="hint" style="margin-top:8px">กรอกชื่อเพื่อเริ่มใช้งาน ไม่ต้องสมัครสมาชิก</p>
+      <form id="loginForm">
+        <label for="username">ชื่อผู้ใช้</label>
+        <input id="username" maxlength="100" autocomplete="name" required placeholder="เช่น Pon">
+        <button id="loginButton" class="button button-primary full" style="margin-top:12px" type="submit">
+          เริ่มใช้งาน
+        </button>
+      </form>
+      <div id="loginStatus" class="status" aria-live="polite"></div>
+    </section>
 
-<div id="flashOverlay"></div>
+    <section id="appView" class="hidden">
+      <header class="topbar">
+        <div class="brand">สแกนสินค้า</div>
+        <button id="logoutButton" class="user-chip" type="button" title="ออกจากระบบ">
+          <span id="loggedInUser"></span> · ออก
+        </button>
+      </header>
 
-<div class="modal-overlay" id="qtyModal">
-    <div class="modal-content">
-        <div style="font-size: 18px; font-weight: 600; color: #1e293b;">🎯 สแกนสำเร็จและถูกต้อง!</div>
-        <div style="font-size: 13px; color: #64748b; margin-top: 4px;">รหัสบาร์โค้ดสินค้า (13 หลัก):</div>
-        <div class="modal-barcode" id="modalBarcodeTxt">---------</div>
-        
-        <div class="section-title">ระบุจำนวนสินค้า</div>
-        <div class="qty-container">
-            <button class="btn-qty" onclick="changeQty(-1)">-</button>
-            <input type="number" class="qty-display" id="qtyInput" value="1" min="1" inputmode="numeric" pattern="[0-9]*" onclick="this.select()">
-            <button class="btn-qty" onclick="changeQty(1)">+</button>
+      <section class="card">
+        <h1 class="card-title">สแกนบาร์โค้ด</h1>
+        <p class="hint">สแกน EAN-13 ได้ต่อเนื่อง กล้องจะหยุดชั่วคราวตอนกรอกจำนวน</p>
+
+        <div class="camera-frame">
+          <div id="reader"></div>
         </div>
-        
-        <button class="btn-submit" onclick="submitData()">💾 บันทึกข้อมูล</button>
-        <button class="btn-cancel" onclick="cancelScan()">❌ ยกเลิก</button>
-    </div>
-</div>
 
-<div class="container">
-    <div class="header">📦 ระบบนับ STOCK สินค้า</div>
-    
-    <div class="user-input-box">
-        <span>👤 ผู้บันทึก:</span>
-        <input type="text" id="usernameInput" placeholder="พิมพ์ชื่อผู้สแกนข้อมูล..." oninput="saveUser()">
-    </div>
+        <div class="scan-actions">
+          <button id="cameraButton" class="button button-primary" type="button">เปิดกล้อง</button>
+          <div id="cameraLabel" class="user-chip" style="display:flex;align-items:center;justify-content:center">
+            กล้องปิดอยู่
+          </div>
+        </div>
 
-    <div class="section-title">เลือก ช่องทาง / CHANNEL</div>
-    <div class="channel-container">
-        <div class="btn-channel active" onclick="selectChannel('FG')">FG</div>
-        <div class="btn-channel" onclick="selectChannel('80C NO PK')">80C NO PK</div>
-        <div class="btn-channel" onclick="selectChannel('80Q NO')">80Q NO</div>
-    </div>
-    
-    <button class="btn-scan-toggle" id="scanBtn" onclick="toggleScanner()">📷 เปิดกล้องสแกนเนอร์</button>
-    
-    <div class="scanner-wrapper">
-        <div class="laser-line" id="laser"></div>
-        <div id="reader"></div>
-    </div>
-    
-    <div class="alert-box" id="alertBox"></div>
-    
-    <div style="margin-top: 10px;">
-        <div style="font-size: 15px; font-weight: 500; color: #475569; margin-bottom: 12px;">📋 5 รายการล่าสุดวันนี้</div>
-        <table class="history-table" id="historyTable" style="display: none;">
-            <thead>
-                <tr>
-                    <th style="width: 22%;">เวลา</th>
-                    <th style="width: 23%;">คลัง</th>
-                    <th style="width: 43%;">รายการสินค้า</th>
-                    <th style="width: 12%; text-align: center;">จำนวน</th>
-                </tr>
-            </thead>
-            <tbody id="historyBody"></tbody>
-        </table>
-        <div class="status-loading" id="tableStatus">กำลังโหลดประวัติ...</div>
-    </div>
-</div>
+        <div class="manual-row">
+          <input id="manualBarcode" inputmode="numeric" maxlength="13" placeholder="หรือพิมพ์บาร์โค้ด 13 หลัก">
+          <button id="manualButton" class="button button-secondary" type="button">ค้นหา</button>
+        </div>
 
-<script>
-    // ⚠️ นำ URL Web App ของคุณมาวางแทนที่ข้อความนี้
-    const BACKEND_URL = "https://script.google.com/macros/s/AKfycbyjGx4nmEdL7tABfYGmFjPB-7Rn4_h901ZQ53oTRbAtCF5BWPOJunqaIgxQm_vCXU3G/exec"; 
+        <div id="scanStatus" class="status" aria-live="polite"></div>
+      </section>
 
-    let currentChannel = 'FG';
-    let html5QrcodeScanner = null;
-    let isScanning = false;
-    let isModalOpen = false; 
-    let lastScannedBarcode = ""; 
-    let audioCtx = null; 
-    let consecutiveCount = 0;
-    let lastCheckedText = "";
+      <section class="card">
+        <div class="history-header">
+          <h2 class="card-title" style="margin:0">รายการล่าสุด</h2>
+          <span class="hint" style="margin:0">สูงสุด 5 รายการ</span>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
+    </section>
+  </main>
 
-    window.onload = function() {
-        // ดึงชื่อเดิมที่เคยกรอกไว้มาใส่ให้อัตโนมัติ
-        const savedUser = localStorage.getItem('stock_scanner_user');
-        if (savedUser) {
-            document.getElementById('usernameInput').value = savedUser;
+  <div id="quantityOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <section class="sheet">
+      <div class="card-title">ยืนยันรายการ</div>
+      <div id="productName" class="product-name"></div>
+      <div id="productMeta" class="product-meta"></div>
+
+      <label for="quantity">จำนวน <span id="unitLabel"></span></label>
+      <input id="quantity" type="number" min="0.01" step="any" inputmode="decimal" placeholder="1">
+
+      <div id="quantityStatus" class="status" aria-live="polite"></div>
+
+      <div class="modal-actions">
+        <button id="cancelButton" class="button button-secondary" type="button">ยกเลิก</button>
+        <button id="saveButton" class="button button-primary" type="button">บันทึก</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // วาง URL Web App ที่ลงท้ายด้วย /exec ในเครื่องหมายอัญประกาศ
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbymBz22lQ3ulgI49Fg1ikGZX00k5LEWeWVUP5Hcm-VQwLLhA8-oOZWw1c9JCtorCTH_/exec';
+
+    let sessionToken = localStorage.getItem('stockScannerToken') || '';
+    let currentUser = localStorage.getItem('stockScannerUser') || '';
+    let scanner = null;
+    let cameraRunning = false;
+    let processingBarcode = false;
+    let selectedProduct = null;
+    let toastTimer = null;
+
+    const $ = id => document.getElementById(id);
+
+    // เรียก Apps Script ผ่าน JSONP เพื่อให้ GitHub Pages ใช้งานข้ามโดเมนได้
+    function gas(action, ...args) {
+      return new Promise((resolve, reject) => {
+        if (!APPS_SCRIPT_URL.startsWith('https://script.google.com/')) {
+          reject(new Error('กรุณาใส่ URL Web App ของ Apps Script ใน index.html'));
+          return;
         }
+
+        const callbackName =
+          'gasCallback_' + Date.now() + '_' + Math.floor(Math.random() * 1000000);
+
+        const script = document.createElement('script');
+        let finished = false;
+
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error('เชื่อมต่อ Apps Script ไม่สำเร็จ ตรวจ URL และการ Deploy'));
+        }, 25000);
+
+        function cleanup() {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timeout);
+          delete window[callbackName];
+          script.remove();
+        }
+
+        window[callbackName] = response => {
+          cleanup();
+
+          if (response && response.__error) {
+            reject(new Error(response.__error));
+          } else {
+            resolve(response);
+          }
+        };
+
+        const query = new URLSearchParams({
+          action: action,
+          args: JSON.stringify(args),
+          callback: callbackName,
+          _: String(Date.now())
+        });
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error('เรียก Apps Script ไม่ได้ ตรวจ URL หรือการตั้งค่า Web App'));
+        };
+
+        script.src = APPS_SCRIPT_URL + '?' + query.toString();
+        document.head.appendChild(script);
+      });
+    }
+
+    function setStatus(id, text, type) {
+      const element = $(id);
+      element.textContent = text || '';
+      element.className = 'status' + (type ? ' ' + type : '');
+    }
+
+    function toast(message) {
+      const element = $('toast');
+      element.textContent = message;
+      element.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => element.classList.remove('show'), 2200);
+    }
+
+    function showApp() {
+      $('loginView').classList.add('hidden');
+      $('appView').classList.remove('hidden');
+      $('loggedInUser').textContent = currentUser;
+      loadHistory();
+    }
+
+    function showLogin() {
+      $('appView').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+    }
+
+    function clearSession() {
+      sessionToken = '';
+      currentUser = '';
+      localStorage.removeItem('stockScannerToken');
+      localStorage.removeItem('stockScannerUser');
+      stopCamera();
+      showLogin();
+    }
+
+    function handleError(error) {
+      const message = error && error.message ? error.message : String(error);
+
+      if (message.includes('เซสชันหมดอายุ')) {
+        clearSession();
+        setStatus('loginStatus', 'เซสชันหมดอายุ กรุณากรอกชื่ออีกครั้ง', 'error');
+      } else {
+        toast(message);
+      }
+    }
+
+    $('loginForm').addEventListener('submit', async event => {
+      event.preventDefault();
+
+      const button = $('loginButton');
+      button.disabled = true;
+      setStatus('loginStatus', 'กำลังเข้าสู่ระบบ...');
+
+      try {
+        const result = await gas('loginUser', $('username').value.trim());
+        sessionToken = result.token;
+        currentUser = result.username;
+
+        localStorage.setItem('stockScannerToken', sessionToken);
+        localStorage.setItem('stockScannerUser', currentUser);
+
+        setStatus('loginStatus', '');
+        showApp();
+      } catch (error) {
+        setStatus('loginStatus', error.message, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    $('logoutButton').addEventListener('click', async () => {
+      const oldToken = sessionToken;
+      await stopCamera();
+
+      try {
+        if (oldToken) await gas('logoutUser', oldToken);
+      } catch (error) {}
+
+      clearSession();
+    });
+
+    $('cameraButton').addEventListener('click', async () => {
+      if (cameraRunning) {
+        await stopCamera();
+      } else {
+        await startCamera();
+      }
+    });
+
+    async function startCamera() {
+      if (!window.Html5Qrcode) {
+        setStatus('scanStatus', 'โหลดเครื่องสแกนไม่สำเร็จ ตรวจการเชื่อมต่ออินเทอร์เน็ต', 'error');
+        return;
+      }
+
+      try {
+        if (!scanner) {
+          scanner = new Html5Qrcode('reader', {
+            formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13],
+            verbose: false
+          });
+        }
+
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 15,
+            qrbox: (width, height) => ({
+              width: Math.floor(Math.min(width * 0.9, 440)),
+              height: Math.floor(Math.min(height * 0.42, 180))
+            }),
+            aspectRatio: 1.35
+          },
+          onScanSuccess,
+          () => {}
+        );
+
+        cameraRunning = true;
+        $('cameraButton').textContent = 'ปิดกล้อง';
+        $('cameraLabel').textContent = 'กล้องพร้อมสแกน';
+        setStatus('scanStatus', 'เล็งบาร์โค้ดให้อยู่ในกรอบ');
+      } catch (error) {
+        cameraRunning = false;
+        $('cameraButton').textContent = 'เปิดกล้อง';
+        $('cameraLabel').textContent = 'กล้องปิดอยู่';
+        setStatus('scanStatus', 'เปิดกล้องไม่ได้ กรุณาอนุญาตกล้องในเบราว์เซอร์', 'error');
+      }
+    }
+
+    async function stopCamera() {
+      if (!scanner || !cameraRunning) return;
+
+      try {
+        await scanner.stop();
+      } catch (error) {}
+
+      cameraRunning = false;
+      $('cameraButton').textContent = 'เปิดกล้อง';
+      $('cameraLabel').textContent = 'กล้องปิดอยู่';
+    }
+
+    function pauseCamera() {
+      if (!scanner || !cameraRunning) return;
+
+      try {
+        scanner.pause(true);
+      } catch (error) {}
+    }
+
+    function resumeCamera() {
+      if (!scanner || !cameraRunning) return;
+
+      try {
+        scanner.resume();
+        $('cameraLabel').textContent = 'กล้องพร้อมสแกน';
+      } catch (error) {
+        startCamera();
+      }
+    }
+
+    async function onScanSuccess(decodedText) {
+      if (processingBarcode) return;
+
+      const barcode = String(decodedText || '').trim();
+      if (!/^\d{13}$/.test(barcode)) return;
+
+      processingBarcode = true;
+      pauseCamera();
+      await processBarcode(barcode);
+    }
+
+    async function processBarcode(barcode) {
+      try {
+        setStatus('scanStatus', 'กำลังค้นหาสินค้า...');
+
+        const result = await gas('lookupBarcode', sessionToken, barcode);
+
+        if (!result || !result.found) {
+          toast('ไม่พบสินค้า: ' + barcode);
+          processingBarcode = false;
+          resumeCamera();
+          return;
+        }
+
+        selectedProduct = result;
+        $('productName').textContent = result.product || 'ไม่มีชื่อสินค้า';
+        $('productMeta').textContent =
+          result.barcode + (result.unit ? ' · หน่วย ' + result.unit : '');
+        $('unitLabel').textContent = result.unit ? '(' + result.unit + ')' : '';
+        $('quantity').value = '1';
+        setStatus('quantityStatus', '');
+        $('quantityOverlay').classList.remove('hidden');
+        setTimeout(() => $('quantity').select(), 120);
+      } catch (error) {
+        processingBarcode = false;
+        handleError(error);
+        resumeCamera();
+      }
+    }
+
+    $('manualButton').addEventListener('click', () => {
+      const barcode = $('manualBarcode').value.trim();
+
+      if (!/^\d{13}$/.test(barcode)) {
+        setStatus('scanStatus', 'กรอกบาร์โค้ดให้ครบ 13 หลัก', 'error');
+        return;
+      }
+
+      if (processingBarcode) return;
+
+      processingBarcode = true;
+      pauseCamera();
+      $('manualBarcode').value = '';
+      processBarcode(barcode);
+    });
+
+    $('manualBarcode').addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        $('manualButton').click();
+      }
+    });
+
+    $('cancelButton').addEventListener('click', () => {
+      $('quantityOverlay').classList.add('hidden');
+      selectedProduct = null;
+      processingBarcode = false;
+      setStatus('scanStatus', 'พร้อมสแกนรายการถัดไป', 'success');
+      resumeCamera();
+    });
+
+    $('saveButton').addEventListener('click', saveScan);
+
+    $('quantity').addEventListener('keydown', event => {
+      if (event.key === 'Enter') saveScan();
+    });
+
+    async function saveScan() {
+      const quantity = Number($('quantity').value);
+
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        setStatus('quantityStatus', 'กรอกจำนวนที่มากกว่า 0', 'error');
+        return;
+      }
+
+      if (!selectedProduct) return;
+
+      const button = $('saveButton');
+      button.disabled = true;
+      setStatus('quantityStatus', 'กำลังบันทึก...');
+
+      try {
+        await gas('submitScan', sessionToken, selectedProduct.barcode, quantity);
+
+        $('quantityOverlay').classList.add('hidden');
+        selectedProduct = null;
+        processingBarcode = false;
+
+        setStatus('scanStatus', 'บันทึกแล้ว · สแกนรายการถัดไปได้เลย', 'success');
+        toast('บันทึกสำเร็จ');
         loadHistory();
-    };
-
-    function saveUser() {
-        const name = document.getElementById('usernameInput').value.trim();
-        localStorage.setItem('stock_scanner_user', name);
-    }
-
-    function initAudio() {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-    }
-
-    function playBeepSound() {
-        try {
-            initAudio();
-            const oscillator = audioCtx.createOscillator();
-            const gainNode = audioCtx.createGain();
-            oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(1046.50, audioCtx.currentTime);
-            gainNode.gain.setValueAtTime(0.20, audioCtx.currentTime);
-            oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);
-            oscillator.start(); oscillator.stop(audioCtx.currentTime + 0.10);
-        } catch (e) {}
-    }
-
-    function triggerGreenFlash() {
-        const flash = document.getElementById('flashOverlay');
-        flash.style.display = 'block'; flash.style.opacity = '1';
-        setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => { flash.style.display = 'none'; }, 30); }, 120);
-    }
-
-    function selectChannel(channelName) {
-        currentChannel = channelName;
-        document.querySelectorAll('.btn-channel').forEach(btn => {
-            if(btn.innerText === channelName) btn.classList.add('active'); else btn.classList.remove('active');
-        });
-    }
-
-    function changeQty(amount) {
-        const qtyInput = document.getElementById('qtyInput');
-        let currentVal = parseInt(qtyInput.value) || 1;
-        currentVal += amount;
-        if(currentVal < 1) currentVal = 1;
-        qtyInput.value = currentVal;
-    }
-
-    function showAlert(msg, isError = true) {
-        const box = document.getElementById('alertBox');
-        if(msg) {
-            box.innerHTML = msg;
-            box.style.background = isError ? "#fef2f2" : "#f0fdf4";
-            box.style.borderColor = isError ? "#fee2e2" : "#bbf7d0";
-            box.style.color = isError ? "#dc2626" : "#16a34a";
-            box.style.display = 'block';
-        } else { box.style.display = 'none'; }
-    }
-
-    function toggleScanner() {
-        initAudio();
-        const scanBtn = document.getElementById('scanBtn');
-        const laser = document.getElementById('laser');
-
-        if (!isScanning) {
-            showAlert(null);
-            scanBtn.innerText = "🛑 ปิดกล้องสแกนเนอร์"; scanBtn.style.background = "#dc2626"; laser.style.display = "block";
-            consecutiveCount = 0; lastCheckedText = "";
-
-            html5QrcodeScanner = new Html5Qrcode("reader");
-            html5QrcodeScanner.start(
-                { facingMode: "environment" }, 
-                {
-                    fps: 20,
-                    qrbox: function(width, height) { return { width: Math.floor(width * 0.95), height: Math.floor(height * 0.40) }; },
-                    formatsToSupport: [Html5QrcodeSupportedFormats.CODE_39, Html5QrcodeSupportedFormats.CODE_128]
-                },
-                onScanSuccess, onScanError
-            ).then(() => { isScanning = true; }).catch(err => {
-                scanBtn.innerText = "📷 เปิดกล้องสแกนเนอร์"; scanBtn.style.background = "#2563eb"; laser.style.display = "none"; isScanning = false;
-                showAlert(`❌ กล้องไม่ทำงาน: โปรดเปิดลิงก์บน Chrome หรือ Safari โดยตรง`);
-            });
-        } else { stopScanner(); }
-    }
-
-    function stopScanner() {
-        const scanBtn = document.getElementById('scanBtn');
-        const laser = document.getElementById('laser');
-        if (html5QrcodeScanner && isScanning) {
-            html5QrcodeScanner.stop().then(() => {
-                document.getElementById('reader').innerHTML = '';
-                scanBtn.innerText = "📷 เปิดกล้องสแกนเนอร์"; scanBtn.style.background = "#2563eb"; laser.style.display = "none"; isScanning = false;
-            });
+        resumeCamera();
+      } catch (error) {
+        setStatus('quantityStatus', error.message, 'error');
+        if (error.message.includes('เซสชันหมดอายุ')) {
+          $('quantityOverlay').classList.add('hidden');
+          handleError(error);
         }
+      } finally {
+        button.disabled = false;
+      }
     }
 
-    function onScanSuccess(decodedText, decodedResult) {
-        if (isModalOpen) return;
-        let cleanedText = decodedText.trim();
-
-        if (cleanedText.length !== 13) return; // บังคับ 13 หลักเพื่อความเป๊ะของ V17
-
-        if (cleanedText === lastCheckedText) { consecutiveCount++; } 
-        else { lastCheckedText = cleanedText; consecutiveCount = 1; return; }
-
-        if (consecutiveCount < 2) return;
-        
-        isModalOpen = true; consecutiveCount = 0; lastCheckedText = "";
-        playBeepSound(); triggerGreenFlash();
-        
-        lastScannedBarcode = cleanedText;
-        document.getElementById('modalBarcodeTxt').innerText = cleanedText;
-        document.getElementById('qtyInput').value = 1;
-        document.getElementById('qtyModal').style.display = 'flex';
+    async function loadHistory() {
+      try {
+        const rows = await gas('getRecentScans', sessionToken);
+        renderHistory(rows || []);
+      } catch (error) {
+        handleError(error);
+      }
     }
 
-    function onScanError(err) {}
+    function renderHistory(rows) {
+      const container = $('historyList');
+      container.replaceChildren();
 
-    function cancelScan() {
-        document.getElementById('qtyModal').style.display = 'none';
-        isModalOpen = false; consecutiveCount = 0; lastCheckedText = "";
-        showAlert("❌ ยกเลิกการบันทึกรายการแล้ว", true);
-        setTimeout(() => { showAlert(null); }, 1000);
+      rows.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'history-item';
+
+        const details = document.createElement('div');
+        details.style.minWidth = '0';
+
+        const name = document.createElement('div');
+        name.className = 'history-name';
+        name.textContent = item.product || 'ไม่มีชื่อสินค้า';
+
+        const meta = document.createElement('div');
+        meta.className = 'history-meta';
+        meta.textContent =
+          item.quantity + ' ' + (item.unit || '') +
+          ' · ' + item.barcode +
+          ' · ' + formatDate(item.timestamp);
+
+        details.append(name, meta);
+
+        const remove = document.createElement('button');
+        remove.className = 'button button-danger';
+        remove.type = 'button';
+        remove.textContent = 'ซ่อน';
+        remove.addEventListener('click', () => removeHistory(item.id));
+
+        row.append(details, remove);
+        container.append(row);
+      });
     }
 
-    function submitData() {
-        const qtyInput = document.getElementById('qtyInput');
-        let qty = parseInt(qtyInput.value) || 1;
-        const currentUsername = document.getElementById('usernameInput').value.trim() || "-";
+    async function removeHistory(id) {
+      if (!confirm('ซ่อนรายการนี้จากประวัติใช่หรือไม่?')) return;
 
-        document.getElementById('qtyModal').style.display = 'none';
-        showAlert("⏳ กำลังบันทึกข้อมูลเข้าสู่ระบบ...", false);
+      try {
+        await gas('deleteScan', sessionToken, id);
+        await loadHistory();
+        toast('ซ่อนรายการแล้ว');
+      } catch (error) {
+        handleError(error);
+      }
+    }
 
-        fetch(BACKEND_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                barcode: lastScannedBarcode,
-                channel: currentChannel,
-                qty: qty,
-                user: currentUsername // 👤 แอบแนบชื่อส่งไป Google Sheets
-            })
-        })
-        .then(() => {
-            showAlert("✅ บันทึกสำเร็จเรียบร้อย!", false);
-            setTimeout(() => { showAlert(null); }, 1200);
-            isModalOpen = false;
-            loadHistory();
-        })
-        .catch(err => {
-            showAlert("❌ เกิดข้อผิดพลาดในการเชื่อมต่อ");
-            isModalOpen = false;
+    function formatDate(value) {
+      try {
+        return new Date(value).toLocaleString('th-TH', {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit'
         });
+      } catch (error) {
+        return '';
+      }
     }
 
-    function loadHistory() {
-        const tableStatus = document.getElementById('tableStatus');
-        const historyTable = document.getElementById('historyTable');
-        const historyBody = document.getElementById('historyBody');
+    async function restoreSession() {
+      if (!sessionToken) {
+        showLogin();
+        return;
+      }
 
-        fetch(BACKEND_URL)
-        .then(res => res.json())
-        .then(data => {
-            if(data && data.length > 0) {
-                historyBody.innerHTML = '';
-                data.forEach(item => {
-                    // ใช้โครงสร้างการแสดงผลตามแบบฉบับ V17 เป๊ะๆ ไม่รกตา
-                    historyBody.innerHTML += `
-                        <tr>
-                            <td style="color: #64748b; font-size:11px;">${item.timeStr || '-'}</td>
-                            <td style="font-weight: 500;">${item.channel || '-'}</td>
-                            <td>
-                                <div style="font-weight: 500; color: #1e293b; font-size: 13px;">${item.desc || '-'}</div>
-                                <div style="font-size: 11px; color: #94a3b8;">${item.barcode || '-'}</div>
-                            </td>
-                            <td style="text-align: center; font-weight:600;">${item.qty || '1'}</td>
-                        </tr>
-                    `;
-                });
-                tableStatus.style.display = 'none';
-                historyTable.style.display = 'table';
-            } else { tableStatus.innerText = 'ยังไม่มีประวัติการบันทึกในวันนี้'; }
-        })
-        .catch(err => { tableStatus.innerText = 'ไม่สามารถโหลดประวัติได้ (ตรวจสอบ URL เว็บแอป)'; });
+      try {
+        await gas('getRecentScans', sessionToken);
+        showApp();
+      } catch (error) {
+        clearSession();
+      }
     }
-</script>
 
+    restoreSession();
+  </script>
 </body>
 </html>
