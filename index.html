@@ -104,16 +104,12 @@
       border: 0;
       border-radius: 12px;
       font-weight: 700;
-      transition: transform .12s ease, filter .12s ease;
+      transition: transform .12s ease;
     }
 
     button:active { transform: scale(.98); }
 
-    .primary {
-      background: var(--blue);
-      color: #fff;
-    }
-
+    .primary { background: var(--blue); color: #fff; }
     .primary:active { background: var(--blue-dark); }
 
     .secondary {
@@ -209,6 +205,7 @@
       flex: 0 0 auto;
       padding: 6px 11px;
       border: 1px solid #f2d4d1;
+      border-radius: 10px;
       background: #fff8f7;
       color: var(--red);
       font-size: 13px;
@@ -302,7 +299,7 @@
     <section id="appView" class="hidden">
       <section class="card">
         <h2>สแกนบาร์โค้ด</h2>
-        <p>รองรับบาร์โค้ดหลายรูปแบบ รวมถึงรหัสที่มีตัวอักษร</p>
+        <p>บาร์โค้ดตัวเลขต้องครบ 13 หลัก รองรับรหัสที่มีตัวอักษรด้วย</p>
 
         <div class="camera">
           <div id="reader"></div>
@@ -360,9 +357,11 @@
     let currentUser = localStorage.getItem('stockScannerUser') || '';
     let scanner = null;
     let cameraRunning = false;
+    let cameraStarting = false;
     let processingBarcode = false;
     let selectedProduct = null;
     let audioContext = null;
+    let lastPartialNotice = 0;
 
     const productCache = new Map();
 
@@ -424,6 +423,10 @@
       element.className = 'status' + (type ? ' ' + type : '');
     }
 
+    function delay(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
     async function unlockAudio() {
       try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -471,7 +474,7 @@
       currentUser = '';
       localStorage.removeItem('stockScannerToken');
       localStorage.removeItem('stockScannerUser');
-      await stopCamera();
+      await stopCamera(true);
       showLogin();
     }
 
@@ -512,7 +515,7 @@
 
     $('logoutButton').addEventListener('click', async () => {
       const oldToken = sessionToken;
-      await stopCamera();
+      await stopCamera(true);
 
       try {
         if (oldToken) await gas('logoutUser', oldToken);
@@ -524,33 +527,32 @@
     $('cameraButton').addEventListener('click', async () => {
       await unlockAudio();
 
-      if (cameraRunning) {
-        await stopCamera();
+      if (cameraRunning || cameraStarting) {
+        await stopCamera(false);
       } else {
         await startCamera();
       }
     });
 
     async function startCamera() {
+      if (cameraStarting || cameraRunning) return;
+
       if (!window.Html5Qrcode) {
         setStatus('scanStatus', 'โหลดระบบสแกนไม่สำเร็จ ตรวจการเชื่อมต่ออินเทอร์เน็ต', 'error');
         return;
       }
 
+      cameraStarting = true;
+      $('cameraButton').disabled = true;
+
       try {
         if (!scanner) {
           const formats = [
+            Html5QrcodeSupportedFormats.EAN_13,
             Html5QrcodeSupportedFormats.CODE_128,
             Html5QrcodeSupportedFormats.CODE_39,
             Html5QrcodeSupportedFormats.CODE_93,
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E,
-            Html5QrcodeSupportedFormats.ITF,
-            Html5QrcodeSupportedFormats.QR_CODE,
-            Html5QrcodeSupportedFormats.DATA_MATRIX,
-            Html5QrcodeSupportedFormats.PDF_417
+            Html5QrcodeSupportedFormats.QR_CODE
           ].filter(value => value !== undefined);
 
           scanner = new Html5Qrcode('reader', { formatsToSupport: formats });
@@ -559,7 +561,7 @@
         await scanner.start(
           { facingMode: 'environment' },
           {
-            fps: 20,
+            fps: 12,
             qrbox: (width, height) => ({
               width: Math.floor(Math.min(width * 0.9, 420)),
               height: Math.floor(Math.min(height * 0.45, 190))
@@ -579,19 +581,39 @@
         $('cameraButton').textContent = 'เปิดกล้อง';
         $('cameraState').textContent = 'กล้องปิดอยู่';
         setStatus('scanStatus', 'เปิดกล้องไม่ได้ ตรวจสิทธิ์กล้องและเปิดเว็บผ่าน HTTPS', 'error');
+
+        if (scanner) {
+          try { scanner.clear(); } catch (clearError) {}
+          scanner = null;
+        }
+      } finally {
+        cameraStarting = false;
+        $('cameraButton').disabled = false;
       }
     }
 
-    async function stopCamera() {
-      if (!scanner || !cameraRunning) return;
+    async function stopCamera(clearScanner = false) {
+      const oldScanner = scanner;
 
-      try {
-        await scanner.stop();
-      } catch (error) {}
+      if (!oldScanner) {
+        cameraRunning = false;
+        $('cameraButton').textContent = 'เปิดกล้อง';
+        $('cameraState').textContent = 'กล้องปิดอยู่';
+        return;
+      }
 
       cameraRunning = false;
       $('cameraButton').textContent = 'เปิดกล้อง';
       $('cameraState').textContent = 'กล้องปิดอยู่';
+
+      try {
+        await oldScanner.stop();
+      } catch (error) {}
+
+      if (clearScanner) {
+        try { oldScanner.clear(); } catch (error) {}
+        if (scanner === oldScanner) scanner = null;
+      }
     }
 
     function pauseCamera() {
@@ -599,18 +621,42 @@
       try { scanner.pause(true); } catch (error) {}
     }
 
-    function resumeCamera() {
+    async function resumeCamera() {
       if (!scanner || !cameraRunning) return;
+
       try {
         scanner.resume();
         $('cameraState').textContent = 'กล้องพร้อมสแกน';
-      } catch (error) {}
+      } catch (error) {
+        await restartCamera();
+      }
+    }
+
+    async function restartCamera() {
+      const shouldRestart = cameraRunning;
+      if (!shouldRestart) return;
+
+      $('cameraState').textContent = 'กำลังเปิดกล้องใหม่...';
+      await stopCamera(true);
+      await delay(450);
+      await startCamera();
     }
 
     function onScanSuccess(decodedText) {
       if (processingBarcode) return;
+
       const barcode = String(decodedText || '').trim();
       if (!barcode || barcode.length > 100) return;
+
+      // รหัสที่เป็นตัวเลขล้วนต้องครบ 13 หลัก จึงไม่รับค่าที่อ่านได้ไม่ครบ
+      if (/^\d+$/.test(barcode) && barcode.length !== 13) {
+        const now = Date.now();
+        if (now - lastPartialNotice > 1800) {
+          setStatus('scanStatus', 'กำลังอ่านบาร์โค้ด กรุณาให้เห็นครบทั้ง 13 หลัก');
+          lastPartialNotice = now;
+        }
+        return;
+      }
 
       playScanBeep();
       processBarcode(barcode);
@@ -619,13 +665,23 @@
     async function processBarcode(value) {
       const barcode = String(value || '').trim();
 
-      if (!barcode || barcode.length > 100 || processingBarcode) {
-        if (!barcode) setStatus('scanStatus', 'กรุณากรอกรหัสสินค้า', 'error');
-        else if (barcode.length > 100) {
-          setStatus('scanStatus', 'รหัสสินค้าต้องไม่เกิน 100 ตัวอักษร', 'error');
-        }
+      if (!barcode) {
+        setStatus('scanStatus', 'กรุณากรอกรหัสสินค้า', 'error');
         return;
       }
+
+      if (barcode.length > 100) {
+        setStatus('scanStatus', 'รหัสสินค้าต้องไม่เกิน 100 ตัวอักษร', 'error');
+        return;
+      }
+
+      // บาร์โค้ดตัวเลขต้องเป็น EAN-13; รหัสที่มีตัวอักษรยังค้นหาได้
+      if (/^\d+$/.test(barcode) && barcode.length !== 13) {
+        setStatus('scanStatus', 'บาร์โค้ดตัวเลขต้องครบ 13 หลัก', 'error');
+        return;
+      }
+
+      if (processingBarcode) return;
 
       processingBarcode = true;
       pauseCamera();
@@ -642,7 +698,7 @@
         if (!result || !result.found) {
           setStatus('scanStatus', 'ไม่พบสินค้า: ' + barcode, 'error');
           processingBarcode = false;
-          resumeCamera();
+          await resumeCamera();
           return;
         }
 
@@ -657,13 +713,14 @@
       } catch (error) {
         processingBarcode = false;
         handleError(error);
-        resumeCamera();
+        await resumeCamera();
       }
     }
 
     $('searchButton').addEventListener('click', () => {
-      processBarcode($('manualBarcode').value);
+      const value = $('manualBarcode').value;
       $('manualBarcode').value = '';
+      processBarcode(value);
     });
 
     $('manualBarcode').addEventListener('keydown', event => {
@@ -673,12 +730,12 @@
       }
     });
 
-    $('cancelButton').addEventListener('click', () => {
+    $('cancelButton').addEventListener('click', async () => {
       $('quantityOverlay').classList.add('hidden');
       selectedProduct = null;
       processingBarcode = false;
-      setStatus('scanStatus', 'ยกเลิกแล้ว พร้อมสแกนรายการถัดไป');
-      resumeCamera();
+      setStatus('scanStatus', 'ยกเลิกรายการแล้ว');
+      await restartCamera();
     });
 
     $('saveButton').addEventListener('click', saveScan);
@@ -691,6 +748,7 @@
       const quantity = Number($('quantity').value);
 
       if (!selectedProduct) return;
+
       if (!Number.isFinite(quantity) || quantity <= 0) {
         setStatus('quantityStatus', 'กรอกจำนวนที่มากกว่า 0', 'error');
         return;
@@ -708,10 +766,12 @@
         processingBarcode = false;
 
         setStatus('scanStatus', 'บันทึกข้อมูลสำเร็จ พร้อมสแกนรายการถัดไป', 'success');
-        await loadHistory();
-        resumeCamera();
 
+        // แสดงข้อความยืนยันหลัง Apps Script บันทึกสำเร็จจริง
         alert('บันทึกข้อมูลสำเร็จ');
+
+        await loadHistory();
+        await restartCamera();
       } catch (error) {
         setStatus('quantityStatus', error.message, 'error');
 
@@ -765,13 +825,14 @@
 
         deleteButton.addEventListener('click', async () => {
           if (!item.id) {
-            setStatus('historyStatus', 'รายการนี้ไม่มีรหัสสำหรับลบ กรุณาตรวจโค้ด Apps Script', 'error');
+            setStatus('historyStatus', 'รายการนี้ไม่มีรหัสสำหรับลบ กรุณาตรวจ Apps Script', 'error');
             return;
           }
 
           if (!confirm('ยืนยันลบรายการนี้จากประวัติใช่หรือไม่?')) return;
 
           deleteButton.disabled = true;
+
           try {
             await gas('deleteScan', sessionToken, item.id);
             await loadHistory();
