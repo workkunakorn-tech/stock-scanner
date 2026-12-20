@@ -5,21 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f7fb">
   <title>สแกนสินค้า</title>
-
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
   <style>
     * { box-sizing: border-box; }
 
     :root {
-      color-scheme: light;
       --bg: #f4f7fb;
-      --surface: #fff;
       --text: #172033;
       --muted: #687386;
       --line: #e7ebf1;
       --blue: #175fe6;
-      --blue-dark: #104fc7;
       --red: #b42318;
       --green: #147d45;
     }
@@ -51,18 +47,8 @@
       margin: 4px 0 18px;
     }
 
-    h1 {
-      margin: 0;
-      font-size: 23px;
-      font-weight: 760;
-      letter-spacing: -.4px;
-    }
-
-    h2 {
-      margin: 0 0 6px;
-      font-size: 18px;
-      font-weight: 730;
-    }
+    h1 { margin: 0; font-size: 23px; font-weight: 760; }
+    h2 { margin: 0 0 6px; font-size: 18px; font-weight: 730; }
 
     p {
       margin: 4px 0 16px;
@@ -76,7 +62,7 @@
       padding: 20px;
       border: 1px solid #edf0f4;
       border-radius: 20px;
-      background: var(--surface);
+      background: #fff;
       box-shadow: 0 10px 30px rgba(24, 52, 90, .06);
     }
 
@@ -104,19 +90,12 @@
       border: 0;
       border-radius: 12px;
       font-weight: 700;
-      transition: transform .12s ease;
     }
 
     button:active { transform: scale(.98); }
 
     .primary { background: var(--blue); color: #fff; }
-    .primary:active { background: var(--blue-dark); }
-
-    .secondary {
-      border: 1px solid #dfe4ec;
-      background: #fff;
-      color: var(--text);
-    }
+    .secondary { border: 1px solid #dfe4ec; background: #fff; color: var(--text); }
 
     .chip {
       min-height: 40px;
@@ -182,15 +161,8 @@
       border-top: 1px solid var(--line);
     }
 
-    .history-details {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .history-name {
-      font-size: 14px;
-      font-weight: 700;
-    }
+    .history-details { min-width: 0; overflow-wrap: anywhere; }
+    .history-name { font-size: 14px; font-weight: 700; }
 
     .history-meta {
       margin-top: 4px;
@@ -205,7 +177,6 @@
       flex: 0 0 auto;
       padding: 6px 11px;
       border: 1px solid #f2d4d1;
-      border-radius: 10px;
       background: #fff8f7;
       color: var(--red);
       font-size: 13px;
@@ -301,9 +272,7 @@
         <h2>สแกนบาร์โค้ด</h2>
         <p>บาร์โค้ดตัวเลขต้องครบ 13 หลัก รองรับรหัสที่มีตัวอักษรด้วย</p>
 
-        <div class="camera">
-          <div id="reader"></div>
-        </div>
+        <div class="camera"><div id="reader"></div></div>
 
         <div class="row">
           <button id="cameraButton" class="primary" type="button">เปิดกล้อง</button>
@@ -349,7 +318,7 @@
 
   <script>
     // ใส่ URL Web App ของ Apps Script ที่ลงท้ายด้วย /exec
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyTNcpT_HlqvcwgBKatj9c0h5xoC61UEZS5QyyXWJlF2ftXc-oyZj2KknKONmeR6JnM/exec';
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyhrEg-TDJInbKSwvFDZXSWx63Z6RlNyb5a5pNYB6loNSroUieFcwsT4cIuG-iI1mAd/exec';
 
     const $ = id => document.getElementById(id);
 
@@ -361,9 +330,17 @@
     let processingBarcode = false;
     let selectedProduct = null;
     let audioContext = null;
+
+    let scanCandidate = '';
+    let scanCandidateCount = 0;
+    let scanCandidateAt = 0;
     let lastPartialNotice = 0;
 
     const productCache = new Map();
+
+    function delay(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
 
     function gas(action, ...args) {
       return new Promise((resolve, reject) => {
@@ -421,10 +398,6 @@
       const element = $(id);
       element.textContent = message || '';
       element.className = 'status' + (type ? ' ' + type : '');
-    }
-
-    function delay(ms) {
-      return new Promise(resolve => setTimeout(resolve, ms));
     }
 
     async function unlockAudio() {
@@ -538,7 +511,7 @@
       if (cameraStarting || cameraRunning) return;
 
       if (!window.Html5Qrcode) {
-        setStatus('scanStatus', 'โหลดระบบสแกนไม่สำเร็จ ตรวจการเชื่อมต่ออินเทอร์เน็ต', 'error');
+        setStatus('scanStatus', 'โหลดระบบสแกนไม่สำเร็จ ตรวจอินเทอร์เน็ต', 'error');
         return;
       }
 
@@ -616,30 +589,10 @@
       }
     }
 
-    function pauseCamera() {
-      if (!scanner || !cameraRunning) return;
-      try { scanner.pause(true); } catch (error) {}
-    }
-
-    async function resumeCamera() {
-      if (!scanner || !cameraRunning) return;
-
-      try {
-        scanner.resume();
-        $('cameraState').textContent = 'กล้องพร้อมสแกน';
-      } catch (error) {
-        await restartCamera();
-      }
-    }
-
-    async function restartCamera() {
-      const shouldRestart = cameraRunning;
-      if (!shouldRestart) return;
-
-      $('cameraState').textContent = 'กำลังเปิดกล้องใหม่...';
-      await stopCamera(true);
-      await delay(450);
-      await startCamera();
+    function resetScanCandidate() {
+      scanCandidate = '';
+      scanCandidateCount = 0;
+      scanCandidateAt = 0;
     }
 
     function onScanSuccess(decodedText) {
@@ -648,16 +601,39 @@
       const barcode = String(decodedText || '').trim();
       if (!barcode || barcode.length > 100) return;
 
-      // รหัสที่เป็นตัวเลขล้วนต้องครบ 13 หลัก จึงไม่รับค่าที่อ่านได้ไม่ครบ
+      // ถ้าเป็นตัวเลขล้วน ต้องครบ 13 หลักก่อนค้นหา
       if (/^\d+$/.test(barcode) && barcode.length !== 13) {
+        resetScanCandidate();
+
         const now = Date.now();
-        if (now - lastPartialNotice > 1800) {
-          setStatus('scanStatus', 'กำลังอ่านบาร์โค้ด กรุณาให้เห็นครบทั้ง 13 หลัก');
+        if (now - lastPartialNotice > 1000) {
+          setStatus(
+            'scanStatus',
+            `อ่านได้ ${barcode.length} หลัก — กรุณาเล็งให้เห็นครบ 13 หลัก`
+          );
           lastPartialNotice = now;
         }
         return;
       }
 
+      // รอให้กล้องอ่านรหัสเดียวกัน 2 ครั้งติด เพื่อกรองผลอ่านที่แกว่ง
+      const now = Date.now();
+
+      if (barcode === scanCandidate && now - scanCandidateAt < 1800) {
+        scanCandidateCount++;
+      } else {
+        scanCandidate = barcode;
+        scanCandidateCount = 1;
+      }
+
+      scanCandidateAt = now;
+
+      if (scanCandidateCount < 2) {
+        setStatus('scanStatus', 'กำลังตรวจสอบรหัส...');
+        return;
+      }
+
+      resetScanCandidate();
       playScanBeep();
       processBarcode(barcode);
     }
@@ -675,9 +651,9 @@
         return;
       }
 
-      // บาร์โค้ดตัวเลขต้องเป็น EAN-13; รหัสที่มีตัวอักษรยังค้นหาได้
+      // ใช้กฎเดียวกันกับการพิมพ์: รหัสตัวเลขต้องครบ 13 หลัก
       if (/^\d+$/.test(barcode) && barcode.length !== 13) {
-        setStatus('scanStatus', 'บาร์โค้ดตัวเลขต้องครบ 13 หลัก', 'error');
+        setStatus('scanStatus', 'บาร์โค้ดตัวเลขต้องครบ 13 หลักก่อนค้นหา', 'error');
         return;
       }
 
@@ -685,7 +661,7 @@
 
       processingBarcode = true;
       pauseCamera();
-      setStatus('scanStatus', 'อ่านรหัสได้แล้ว กำลังค้นหารายละเอียด...');
+      setStatus('scanStatus', 'อ่านรหัสครบแล้ว กำลังค้นหารายละเอียด...');
 
       try {
         let result = productCache.get(barcode);
@@ -717,6 +693,31 @@
       }
     }
 
+    function pauseCamera() {
+      if (!scanner || !cameraRunning) return;
+      try { scanner.pause(true); } catch (error) {}
+    }
+
+    async function resumeCamera() {
+      if (!scanner || !cameraRunning) return;
+
+      try {
+        scanner.resume();
+        $('cameraState').textContent = 'กล้องพร้อมสแกน';
+      } catch (error) {
+        await restartCamera();
+      }
+    }
+
+    async function restartCamera() {
+      if (!cameraRunning) return;
+
+      $('cameraState').textContent = 'กำลังเปิดกล้องใหม่...';
+      await stopCamera(true);
+      await delay(450);
+      await startCamera();
+    }
+
     $('searchButton').addEventListener('click', () => {
       const value = $('manualBarcode').value;
       $('manualBarcode').value = '';
@@ -746,7 +747,6 @@
 
     async function saveScan() {
       const quantity = Number($('quantity').value);
-
       if (!selectedProduct) return;
 
       if (!Number.isFinite(quantity) || quantity <= 0) {
@@ -766,8 +766,6 @@
         processingBarcode = false;
 
         setStatus('scanStatus', 'บันทึกข้อมูลสำเร็จ พร้อมสแกนรายการถัดไป', 'success');
-
-        // แสดงข้อความยืนยันหลัง Apps Script บันทึกสำเร็จจริง
         alert('บันทึกข้อมูลสำเร็จ');
 
         await loadHistory();
